@@ -42,6 +42,10 @@ Rogue Colony is a desktop-first, extensible multi-agent orchestration framework.
   - Native harness updates with staged proposals, behavioral probes, and rollback capability.
   - Support for MCP (Model Context Protocol) tool buses and external CLI adapters.
 
+## RSI research note
+
+Rogue Colony includes experimental work on evolving the swarm scaffold and workspace harness. This is not a claim that the underlying language models rewrite or improve their own weights. See [the RSI research notes](docs/RSI.md) for implementation boundaries, evidence requirements, and references.
+
 ---
 
 ## 🚀 Quickstart
