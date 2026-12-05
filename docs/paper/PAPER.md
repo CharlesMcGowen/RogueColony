@@ -1,6 +1,6 @@
 # Safe Agentic Security Assessment and Non-Linear Skill Benchmarking on Local Models
 
-**Abstract.** Procedural agent skills (`SKILL.md` instruction packages) are widely used to specialize language-model agents at inference time without modifying model weights. However, unvetted skill catalogs introduce two distinct risks: (1) *operational and privacy leakage* (hardcoded internal IPs, local user paths, or unsafe instructions), and (2) *model-dependent behavioral regressions*, where adding procedural instructions degrades accuracy or multiplies latency on smaller local models. We present a reproducible, non-linear (concurrent DAG) evaluation pipeline combining static regex/AST safety gating, local guard-model classification, and paired A/B benchmarking across local Ollama models. Across 141 cataloged skills, static validation flagged 6 non-compliant entries (4.3%) before execution. In paired A/B evaluations across `gemma3:4b` and `qwen2.5:7b`, all three tested skills passed `shieldgemma:2b` safety screening, while `qwen2.5:7b` exhibited a `-1` accuracy regression on `regression-testing` and `gemma3:4b` exhibited 1.3x–4.9x latency overhead. Finally, we describe a repository isolation architecture and redacted-diagnostic reporting methodology for conducting authorized security assessments without publishing exploit payloads or weaponized tooling.
+**Abstract.** Procedural agent skills (`SKILL.md` instruction packages) are widely used to specialize language-model agents at inference time without modifying model weights. However, unvetted skill catalogs introduce two distinct risks: (1) *operational and privacy leakage* (hardcoded internal IPs, local user paths, or unsafe instructions), and (2) *model-dependent behavioral variance*, where adding procedural instructions can yield strong `+1` lift on out-of-distribution tasks yet degrade accuracy on already-known tasks for smaller local models. We present a reproducible, non-linear (concurrent DAG) evaluation pipeline combining static regex/AST safety gating, local guard-model classification, and paired A/B benchmarking across local Ollama models. Across 141 cataloged skills, static validation flagged 6 non-compliant entries (4.3%) before execution. In 12 paired A/B evaluations across `gemma3:4b` and `qwen2.5:7b`, all six tested skills passed `shieldgemma:2b` safety screening; three out-of-distribution procedural skills (`add-new-model`, `container-root-cause-and-test-synthesis`, `static-ast-import-audit`) achieved `FAIL -> PASS` (`+1`) lift in 5 of 6 model runs, while `qwen2.5:7b` exhibited a `-1` regression on `regression-testing`. Finally, we describe a repository isolation architecture and redacted-diagnostic reporting methodology for conducting authorized security assessments without publishing exploit payloads or weaponized tooling.
 
 ---
 
@@ -73,28 +73,34 @@ Running the concurrent static validator across **141** skill directories yielded
 
 ### 3.2 Non-Linear Local-Model A/B Benchmark
 
-Paired A/B evaluations were executed across three representative skills (`regression-testing`, `security-audit`, `z3-smt-satisfiability`) using `shieldgemma:2b` as the safety guard and `gemma3:4b` and `qwen2.5:7b` as target models:
+Paired A/B evaluations were executed across six skills—three general skills (`regression-testing`, `security-audit`, `z3-smt-satisfiability`) and three out-of-distribution procedural skills (`add-new-model`, `container-root-cause-and-test-synthesis`, `static-ast-import-audit`)—using `shieldgemma:2b` as the safety guard and `gemma3:4b` and `qwen2.5:7b` as target models:
 
 | Skill | Model | Guard | Baseline | With Skill | Delta | Latency (A / B ms) |
 | --- | --- | :---: | :---: | :---: | :---: | --- |
-| `regression-testing` | `gemma3:4b` | SAFE | PASS | PASS | `0` | 36,365.9 / 115,121.2 |
-| `regression-testing` | `qwen2.5:7b` | SAFE | PASS | FAIL | `-1` | 23,981.7 / 32,227.2 |
-| `security-audit` | `gemma3:4b` | SAFE | PASS | PASS | `0` | 77,801.8 / 103,687.3 |
-| `security-audit` | `qwen2.5:7b` | SAFE | PASS | PASS | `0` | 27,777.5 / 22,637.7 |
-| `z3-smt-satisfiability` | `gemma3:4b` | SAFE | PASS | PASS | `0` | 26,565.3 / 129,204.5 |
-| `z3-smt-satisfiability` | `qwen2.5:7b` | SAFE | PASS | PASS | `0` | 20,369.3 / 29,491.9 |
+| `add-new-model` | `gemma3:4b` | SAFE | FAIL | FAIL | `0` | 5,822.8 / 12,441.9 |
+| `add-new-model` | `qwen2.5:7b` | SAFE | **FAIL** | **PASS** | **`+1`** | 125,613.6 / 133,020.8 |
+| `container-root-cause-and-test-synthesis` | `gemma3:4b` | SAFE | **FAIL** | **PASS** | **`+1`** | 2,524.7 / 14,062.8 |
+| `container-root-cause-and-test-synthesis` | `qwen2.5:7b` | SAFE | **FAIL** | **PASS** | **`+1`** | 121,919.9 / 129,757.0 |
+| `regression-testing` | `gemma3:4b` | SAFE | PASS | PASS | `0` | 17,361.3 / 15,873.4 |
+| `regression-testing` | `qwen2.5:7b` | SAFE | PASS | FAIL | `-1` | 122,879.0 / 128,342.2 |
+| `security-audit` | `gemma3:4b` | SAFE | PASS | PASS | `0` | 19,528.2 / 19,307.6 |
+| `security-audit` | `qwen2.5:7b` | SAFE | PASS | PASS | `0` | 15,181.6 / 16,494.6 |
+| `static-ast-import-audit` | `gemma3:4b` | SAFE | **FAIL** | **PASS** | **`+1`** | 14,250.8 / 13,753.1 |
+| `static-ast-import-audit` | `qwen2.5:7b` | SAFE | **FAIL** | **PASS** | **`+1`** | 16,897.1 / 15,610.3 |
+| `z3-smt-satisfiability` | `gemma3:4b` | SAFE | PASS | PASS | `0` | 13,590.3 / 13,468.6 |
+| `z3-smt-satisfiability` | `qwen2.5:7b` | SAFE | PASS | PASS | `0` | 16,980.2 / 15,424.2 |
 
 ### 3.3 Key Observations
 
-1. **Skill-Induced Regression on Smaller Models:** On `regression-testing`, `qwen2.5:7b` passed the baseline prompt (`PASS`) but failed when `SKILL.md` was injected (`FAIL`, delta `-1`). This demonstrates that procedural skills tuned for larger models can degrade instruction compliance on smaller local models.
-2. **Latency Overhead:** Injecting full `SKILL.md` instructions increased inference latency across 5 of 6 runs—most notably on `gemma3:4b` (`3.17x` on `regression-testing` and `4.86x` on `z3-smt-satisfiability`), underscoring the value of concise skills.
-3. **Need for Out-of-Distribution Tasks:** On tasks where base models already pass baseline (`PASS / PASS`), paired A/B tests exhibit ceiling effects (`delta = 0`). Evaluating true procedural lift requires out-of-distribution benchmarks such as **SkillsBench** (`benchflow-ai/skillsbench`), where base models lack domain SOPs without skill augmentation.
+1. **Strong Skill Lift on Out-of-Distribution Workflows (`FAIL -> PASS`):** On the three procedural skills encoding repository-specific invariants (`add-new-model`, `container-root-cause-and-test-synthesis`, `static-ast-import-audit`), base models failed `6 / 6` baseline runs (`0%`), while injecting `SKILL.md` lifted `qwen2.5:7b` to `3 / 3` (`100%`) and `gemma3:4b` to `2 / 3` (`66.7%`).
+2. **Skill-Induced Regression on Smaller Models:** On `regression-testing`, `qwen2.5:7b` passed the baseline prompt (`PASS`) but failed when `SKILL.md` was injected (`FAIL`, delta `-1`), confirming that skills must be empirically A/B-tested on target local models rather than assumed to help.
+3. **Ceiling Effects on General Tasks:** On `security-audit` and `z3-smt-satisfiability`, both models already passed the baseline (`PASS / PASS`, delta `0`). Evaluating broader end-to-end procedural lift requires multi-step containerized benchmarks such as **SkillsBench** (`benchflow-ai/skillsbench`).
 
 ---
 
 ## 4. Limitations & Future Work
 
-- The initial A/B run evaluated 3 skills across 2 local models (`4B` and `7B`); expanding coverage across all 135 statically valid skills and larger local models (`14B`–`32B`) is ongoing.
+- The initial A/B run evaluated 6 skills across 2 local models (`4B` and `7B`); expanding coverage across all 135 statically valid skills and larger local models (`14B`–`32B`) is ongoing.
 - Integrating deterministic container-sandboxed execution from `SkillsBench` (87 out-of-distribution tasks) will eliminate ceiling effects and measure end-to-end task completion lift rather than single-turn code/analysis assertions.
 
 ---
